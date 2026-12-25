@@ -1,27 +1,35 @@
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import MagicMock, patch
 
-from pipecat.frames.frames import TTSAudioRawFrame, TTSStartedFrame, TTSStoppedFrame
+from pipecat.frames.frames import (
+    ErrorFrame,
+    TTSAudioRawFrame,
+    TTSStartedFrame,
+    TTSStoppedFrame,
+)
 
 from rime import RimeTTSService
 
 
 class RimeStreamTest(IsolatedAsyncioTestCase):
-    async def test_mist_stream_keeps_pcm_samples_together(self):
+    async def stream(self, status, *parts):
         async def chunks():
-            yield b"\x01"
-            yield b"\x02\x03\x04\x05"
-            yield b"\x06"
+            for part in parts:
+                yield part
 
-        response = MagicMock(status=200)
+        response = MagicMock(status=status)
         response.content.iter_any.return_value = chunks()
         session = MagicMock()
         session.post.return_value.__aenter__.return_value = response
 
-        with patch("rime.aiohttp.ClientSession") as factory:
+        with patch("rime.aiohttp.ClientSession") as factory, patch("rime.logger"):
             factory.return_value.__aenter__.return_value = session
             service = RimeTTSService(api_key="test-key", voice="cove", sample_rate=24000)
             frames = [frame async for frame in service.run_tts("hello")]
+        return session, frames
+
+    async def test_mist_stream_keeps_pcm_samples_together(self):
+        session, frames = await self.stream(200, b"\x01", b"\x02\x03\x04\x05", b"\x06")
 
         session.post.assert_called_once_with(
             "https://mist.api.rime.ai/",
@@ -40,3 +48,16 @@ class RimeStreamTest(IsolatedAsyncioTestCase):
             self.assertEqual(frame.sample_rate, 24000)
             self.assertEqual(len(frame.audio) % 2, 0)
         self.assertEqual(b"".join(frame.audio for frame in audio), bytes(range(1, 7)))
+
+    async def test_truncated_sample_stops_the_stream_and_reports_an_error(self):
+        _, frames = await self.stream(200, b"\x01")
+        self.assertEqual(
+            [type(frame) for frame in frames],
+            [TTSStartedFrame, TTSStoppedFrame, ErrorFrame],
+        )
+        self.assertIn("Incomplete PCM sample", frames[-1].error)
+
+    async def test_http_error_never_starts_a_stream(self):
+        _, frames = await self.stream(401)
+        self.assertEqual([type(frame) for frame in frames], [ErrorFrame])
+        self.assertIn("401", frames[0].error)

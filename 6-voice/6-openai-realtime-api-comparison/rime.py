@@ -44,6 +44,7 @@ class RimeTTSService(TTSService):
                 "Content-Type": "application/json",
             }
 
+            started = False
             try:
                 await self.start_ttfb_metrics()
 
@@ -57,6 +58,7 @@ class RimeTTSService(TTSService):
                             raise ValueError(f"Rime API error: {response.status}")
 
                         await self.start_tts_usage_metrics(text)
+                        started = True
                         yield TTSStartedFrame()
 
                         await self.stop_ttfb_metrics()
@@ -80,6 +82,8 @@ class RimeTTSService(TTSService):
 
             except Exception as e:
                 logger.exception(f"{self} exception: {e}")
+                if started:
+                    yield TTSStoppedFrame()
                 yield ErrorFrame(f"Error getting audio: {str(e)}")
 
         return (frame async for frame in generator())
