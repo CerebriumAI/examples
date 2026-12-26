@@ -4,7 +4,6 @@ name = "6-openai-realtime-api"
 python_version = "3.11"
 include = ["./*", "main.py", "cerebrium.toml"]
 exclude = ["./example_exclude"]
-shell_commands = ["pip install git+https://github.com/pipecat-ai/pipecat.git@khk/openai-realtime-beta#egg=pipecat-ai[silero,daily,openai,deepgram]"]
 
 [cerebrium.hardware]
 compute = "CPU"
@@ -20,7 +19,9 @@ replica_concurrency = 100
 
 [cerebrium.dependencies.pip]
 torch = ">=2.0.0"
-"pipecat-ai[silero, daily, openai, deepgram]" = "0.0.39"
+"pipecat-ai[silero, daily, openai, deepgram]" = "0.0.45"
+# The OpenAI SDK used by this Pipecat release still passes proxies to HTTPX.
+httpx = ">=0.27,<0.28"
 aiohttp = ">=3.9.4"
 torchaudio = ">=2.3.0"
 channels = ">=4.0.0"

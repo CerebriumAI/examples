@@ -19,19 +19,12 @@ class RimeTTSService(TTSService):
         self,
         *,
         api_key: str,
-        voice: str = "aura-helios-en",
-        modelId: str,
+        voice: str = "cove",
         sample_rate: int = 16000,
-        encoding: str = "linear16",
         **kwargs,
     ):
-        super().__init__(**kwargs)
+        super().__init__(sample_rate=sample_rate, **kwargs)
         self._api_key = api_key
-        self._modelId = modelId
-        self._settings = {
-            "sample_rate": sample_rate,
-            "encoding": encoding,
-        }
         self.set_voice(voice)
 
     def can_generate_metrics(self) -> bool:
@@ -39,27 +32,19 @@ class RimeTTSService(TTSService):
 
     def run_tts(self, text: str) -> AsyncGenerator[Frame, None]:
         async def generator():
-            logger.debug(f"Generating TTS: [{text}]")
-
-            url = "https://model-7qkpx4ew.api.baseten.co/production/predict"
+            url = "https://mist.api.rime.ai/"
             payload = {
-                "speaker": "grove",
+                "speaker": self._voice_id,
                 "text": text,
-                "modelId": self._modelId,
-                "samplingRate": self._settings["sample_rate"],
-                "speedAlpha": 1.0,
-                "reduceLatency": True,
-                "pauseBetweenBrackets": False,
-                "phonemizeBetweenBrackets": False,
-                "respondStreaming": True,
+                "samplingRate": self.sample_rate,
             }
-            print(payload)
             headers = {
-                "Accept": "audio/pcm",
-                "Authorization": f"Api-Key {self._api_key}",
+                "Accept": "audio/L16",
+                "Authorization": f"Bearer {self._api_key}",
                 "Content-Type": "application/json",
             }
 
+            started = False
             try:
                 await self.start_ttfb_metrics()
 
@@ -73,24 +58,32 @@ class RimeTTSService(TTSService):
                             raise ValueError(f"Rime API error: {response.status}")
 
                         await self.start_tts_usage_metrics(text)
+                        started = True
                         yield TTSStartedFrame()
 
                         await self.stop_ttfb_metrics()
 
-                        chunk_size = 8192  # Use a fixed buffer size
+                        # HTTP chunk boundaries can split a 16-bit PCM sample.
+                        pending = b""
                         async for chunk in response.content.iter_any():
-                            if chunk:
-                                frame = TTSAudioRawFrame(
-                                    audio=chunk,
-                                    sample_rate=self._settings["sample_rate"],
+                            data = pending + chunk
+                            end = len(data) - len(data) % 2
+                            pending = data[end:]
+                            if end:
+                                yield TTSAudioRawFrame(
+                                    audio=data[:end],
+                                    sample_rate=self.sample_rate,
                                     num_channels=1,
                                 )
-                                yield frame
+                        if pending:
+                            raise ValueError("Incomplete PCM sample from Rime")
 
                 yield TTSStoppedFrame()
 
             except Exception as e:
                 logger.exception(f"{self} exception: {e}")
+                if started:
+                    yield TTSStoppedFrame()
                 yield ErrorFrame(f"Error getting audio: {str(e)}")
 
         return (frame async for frame in generator())

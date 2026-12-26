@@ -136,10 +136,8 @@ async def combined_main(room_url: str, token: str):
         rime_tts = RimeTTSService(
             name="Voice",
             api_key=os.environ.get("RIME_API_KEY"),
-            voice="grove",
-            modelId="mist",
+            voice="cove",
             sample_rate=24000,
-            encoding="linear16",
         )
 
         tools_2 = [

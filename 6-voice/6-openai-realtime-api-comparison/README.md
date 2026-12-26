@@ -28,9 +28,15 @@ The `main.py` file contains the core logic for the alternative service. Key feat
 The `rime.py` file implements a custom Text-to-Speech service using the Rime API. Features include:
 
 - High-quality voice synthesis
-- Customizable voice and model selection
+- Configurable Mist v3 voice
 - Streaming audio output for low-latency responses
 - Metrics generation for performance analysis
+
+Set `RIME_API_KEY` as a deployment secret for the custom pipeline. It uses
+[Rime Mist v3](https://docs.rime.ai/api-reference/mistv3/http) with bearer
+authentication and streams mono 24 kHz PCM. To check the request and sample
+boundaries locally without API calls, run `python -m unittest test_rime` in
+this directory with the example dependencies installed.
 
 ## Advantages Over OpenAI Realtime API
 
