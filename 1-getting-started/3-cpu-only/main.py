@@ -1,5 +1,3 @@
-from typing import Optional
-
 from loguru import logger
 from pydantic import BaseModel
 
@@ -7,7 +5,7 @@ from pydantic import BaseModel
 class Item(BaseModel):
     # Add your input parameters here
     prompt: str
-    your_optional_param: Optional[str] = None  # an example optional parameter
+    your_optional_param: str | None = None  # an example optional parameter
 
 
 # Set up your model here.
@@ -17,8 +15,8 @@ Load your model, setup datasets, pull in secrets, etc. here
 """
 
 
-def predict(prompt):
-    params = Item(prompt=prompt)
+def predict(prompt, your_optional_param=None):
+    params = Item(prompt=prompt, your_optional_param=your_optional_param)
     # This code is run on every inference request.
 
     # Access the parameters from your inference request
